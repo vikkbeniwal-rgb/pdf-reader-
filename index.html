@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF & Image Converter — Word, Excel, Text + OCR</title>
+
+  <!-- PDF.js for reading PDFs & rendering pages for OCR -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- SheetJS for exporting Excel (.xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- docx for exporting Word (.docx) -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <!-- Tesseract.js for browser-based OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: #f3f4f6;
+      color: #1f2937;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+
+    .container {
+      background: #ffffff;
+      width: 100%;
+      max-width: 800px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.06);
+      padding: 32px;
+      height: fit-content;
+    }
+
+    h1 {
+      font-size: 1.7rem;
+      margin-bottom: 6px;
+      color: #111827;
+    }
+
+    .subtitle {
+      font-size: 0.95rem;
+      color: #6b7280;
+      margin-bottom: 20px;
+    }
+
+    .options-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+
+    .option-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .option-item select {
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      font-size: 0.88rem;
+    }
+
+    .drop-zone {
+      border: 2px dashed #9ca3af;
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: #f9fafb;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+
+    .drop-zone input {
+      display: none;
+    }
+
+    .drop-zone strong {
+      color: #2563eb;
+    }
+
+    .status {
+      margin-top: 16px;
+      font-size: 0.92rem;
+      color: #374151;
+      min-height: 22px;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+      display: none;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #2563eb;
+      transition: width 0.2s ease;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    button {
+      flex: 1;
+      min-width: 170px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.1s ease;
+      color: #ffffff;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button:not(:disabled):active {
+      transform: scale(0.98);
+    }
+
+    .btn-word { background: #2563eb; }
+    .btn-excel { background: #16a34a; }
+    .btn-text { background: #4b5563; }
+
+    .preview-box {
+      margin-top: 24px;
+    }
+
+    .preview-box label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #374151;
+    }
+
+    textarea {
+      width: 100%;
+      height: 280px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-family: monospace;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      resize: vertical;
+      background: #fafafa;
+      color: #111827;
+    }
+
+    .note {
+      margin-top: 16px;
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PDF & Image Converter (with OCR)</h1>
+    <p class="subtitle">Convert regular PDFs, scanned PDFs, or images into Word (.docx), Excel (.xlsx), or Text (.txt).</p>
+
+    <div class="options-bar">
+      <label class="option-item">
+        <input type="checkbox" id="useOcr" />
+        <span><strong>Force OCR</strong> (for scanned PDFs)</span>
+      </label>
+
+      <label class="option-item">
+        <span>OCR Language:</span>
+        <select id="ocrLang">
+          <option value="eng">English</option>
+          <option value="hin">Hindi</option>
+          <option value="eng+hin">English + Hindi</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="application/pdf,image/*" />
+      <p><strong>Click to upload a PDF or Image</strong> or drag and drop it here</p>
+    </div>
+
+    <div class="status" id="status"></div>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn-word" id="btnWord" disabled>Download Word (.docx)</button>
+      <button class="btn-excel" id="btnExcel" disabled>Download Excel (.xlsx)</button>
+      <button class="btn-text" id="btnText" disabled>Download Text (.txt)</button>
+    </div>
+
+    <div class="preview-box">
+      <label for="preview">Extracted Text Preview (you can edit before downloading):</label>
+      <textarea id="preview" placeholder="Your extracted text will appear here..."></textarea>
+    </div>
+
+    <p class="note">
+      All processing and OCR happen locally inside your browser—files are not uploaded to any server. First-time OCR downloads language data (~5–15 MB) and caches it in your browser.
+    </p>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const statusEl = document.getElementById("status");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressBar = document.getElementById("progressBar");
+    const previewEl = document.getElementById("preview");
+    const useOcrEl = document.getElementById("useOcr");
+    const ocrLangEl = document.getElementById("ocrLang");
+    const btnWord = document.getElementById("btnWord");
+    const btnExcel = document.getElementById("btnExcel");
+    const btnText = document.getElementById("btnText");
+
+    let baseFileName = "converted";
+    let extractedRows = [];
+
+    dropZone.addEventListener("click", () => fileInput.click());
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) handleFile(file);
+    });
+
+    function setButtonsEnabled(enabled) {
+      btnWord.disabled = !enabled;
+      btnExcel.disabled = !enabled;
+      btnText.disabled = !enabled;
+    }
+
+    function setProgress(percent) {
+      if (percent === null) {
+        progressWrap.style.display = "none";
+        progressBar.style.width = "0%";
+      } else {
+        progressWrap.style.display = "block";
+        progressBar.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+      }
+    }
+
+    async function runOcrOnSource(source, label, lang) {
+      const worker = await Tesseract.createWorker(lang, 1, {
+        logger: (m) => {
+          if (m.status === "recognizing text") {
+            const pct = Math.round(m.progress * 100);
+            statusEl.textContent = `OCR scanning ${label}... ${pct}%`;
+            setProgress(pct);
+          } else if (m.status) {
+            statusEl.textContent = `Preparing OCR (${label}): ${m.status}...`;
+          }
+        },
+      });
+
+      const { data } = await worker.recognize(source);
+      await worker.terminate();
+      return data.text || "";
+    }
+
+    async function renderPdfPageToCanvas(page, scale = 2) {
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return canvas;
+    }
+
+    function rowsFromPlainText(text) {
+      return text
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .map((line) => line.split(/\s{2,}|\t+/));
+    }
+
+    async function handleFile(file) {
+      const isPdf = file.type === "application/pdf";
+      const isImage = file.type.startsWith("image/");
+
+      if (!isPdf && !isImage) {
+        statusEl.textContent = "Please upload a valid PDF or Image file.";
+        return;
+      }
+
+      baseFileName = file.name.replace(/\.[^/.]+$/, "");
+      previewEl.value = "";
+      extractedRows = [];
+      setButtonsEnabled(false);
+      setProgress(null);
+
+      const lang = ocrLangEl.value;
+
+      try {
+        // Case 1: Image file -> always run OCR
+        if (isImage) {
+          statusEl.textContent = `Starting OCR on "${file.name}"...`;
+          const text = await runOcrOnSource(file, file.name, lang);
+          previewEl.value = text.trim();
+          extractedRows = rowsFromPlainText(text);
+          setProgress(null);
+          statusEl.textContent = `OCR complete for "${file.name}".`;
+          setButtonsEnabled(true);
+          return;
+        }
+
+        // Case 2: PDF file
+        statusEl.textContent = `Reading "${file.name}"...`;
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+        let fullText = "";
+        const forceOcr = useOcrEl.checked;
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          let pageText = "";
+
+          if (!forceOcr) {
+            const content = await page.getTextContent();
+            const linesMap = new Map();
+
+            for (const item of content.items) {
+              const text = item.str.trim();
+              if (!text) continue;
+              const y = Math.round(item.transform[5]);
+              const x = item.transform[4];
+              if (!linesMap.has(y)) linesMap.set(y, []);
+              linesMap.get(y).push({ x, text });
+            }
+
+            const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+            const pageLines = [];
+
+            for (const y of sortedYs) {
+              const rowItems = linesMap.get(y).sort((a, b) => a.x - b.x);
+              const rowCells = rowItems.map((i) => i.text);
+              extractedRows.push(rowCells);
+              pageLines.push(rowCells.join("  "));
+            }
+
+            pageText = pageLines.join("\n").trim();
+          }
+
+          // Run OCR if Force OCR is checked OR the page had no extractable text
+          if (forceOcr || pageText.length === 0) {
+            statusEl.textContent = `Rendering page ${pageNum}/${pdf.numPages} for OCR...`;
+            const canvas = await renderPdfPageToCanvas(page, 2);
+            pageText = await runOcrOnSource(
+              canvas,
+              `page ${pageNum}/${pdf.numPages}`,
+              lang
+            );
+            extractedRows.push(...rowsFromPlainText(pageText));
+          }
+
+          fullText += `--- Page ${pageNum} ---\n${pageText}\n\n`;
+          extractedRows.push([]);
+        }
+
+        previewEl.value = fullText.trim();
+        setProgress(null);
+        statusEl.textContent = `Done! Processed ${pdf.numPages} page(s) from "${file.name}".`;
+        setButtonsEnabled(true);
+      } catch (err) {
+        console.error(err);
+        setProgress(null);
+        statusEl.textContent = "Error processing file. Make sure the PDF is not password-protected.";
+      }
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // 1. Download as Text (.txt)
+    btnText.addEventListener("click", () => {
+      const blob = new Blob([previewEl.value], { type: "text/plain;charset=utf-8" });
+      downloadBlob(blob, `${baseFileName}.txt`);
+    });
+
+    // 2. Download as Word (.docx)
+    btnWord.addEventListener("click", async () => {
+      const { Document, Packer, Paragraph, TextRun } = window.docx;
+      const lines = previewEl.value.split("\n");
+
+      const children = lines.map(
+        (line) =>
+          new Paragraph({
+            children: [new TextRun(line)],
+          })
+      );
+
+      const doc = new Document({
+        sections: [{ properties: {}, children }],
+      });
+
+      const blob = await Packer.toBlob(doc);
+      downloadBlob(blob, `${baseFileName}.docx`);
+    });
+
+    // 3. Download as Excel (.xlsx)
+    btnExcel.addEventListener("click", () => {
+      const wb = XLSX.utils.book_new();
+      const rows = extractedRows.length ? extractedRows : rowsFromPlainText(previewEl.value);
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "Extracted Data");
+      XLSX.writeFile(wb, `${baseFileName}.xlsx`);
+    });
+  </script>
+</body>
+</html>
